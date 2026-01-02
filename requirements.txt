@@ -1,0 +1,25 @@
+# Python Dependencies for Robot Car OOP Project
+
+# Core GPIO and hardware control
+RPi.GPIO>=0.7.1
+
+# DHT11 Temperature/Humidity Sensor
+adafruit-circuitpython-dht>=3.7.0
+adafruit-blinka>=8.0.0
+
+# I2C Communication (LCD Display)
+smbus2>=0.4.2
+
+# Camera (already installed via apt on Pi OS)
+# picamera2 - installed via: sudo apt install python3-picamera2
+
+# Computer Vision (already installed via apt on Pi OS)
+# opencv-python - installed via: sudo apt install python3-opencv
+# numpy - installed via: sudo apt install python3-numpy
+
+# Optional: Enhanced features
+# For better performance and additional features
+libcamera>=0.0.1
+
+# Development and testing
+pytest>=7.0.0

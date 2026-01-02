@@ -1,0 +1,1 @@
+scp -r pi@192.168.1.88:/home/pi/swp/sw d:/temp
