@@ -59,7 +59,7 @@ def test_ultrasonic_sensor():
         from components.ultrasonic_sensor import UltrasonicSensor
         
         print("📡 Initializing ultrasonic sensor...")
-        sensor = UltrasonicSensor(trigger_pin=17, echo_pin=18)
+        sensor = UltrasonicSensor(trigger_pin=20, echo_pin=21)
         print("✅ Ultrasonic sensor initialized")
         
         print("\n🔍 Taking 5 distance measurements...")

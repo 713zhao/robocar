@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Robot Car Control</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #1a1a1a;
+            color: #fff;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { color: #4CAF50; text-align: center; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            gap: 20px;
+            margin-top: 20px;
+        }
+        .video-section {
+            display: flex;
+            flex-direction: column;
+        }
+        .video-feed {
+            border: 3px solid #4CAF50;
+            border-radius: 8px;
+            width: 100%;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .info {
+            background: #2a2a2a;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 15px;
+            text-align: center;
+        }
+        .control-panel {
+            background: #2a2a2a;
+            padding: 20px;
+            border-radius: 8px;
+            border: 2px solid #4CAF50;
+            margin-bottom: 20px;
+        }
+        .control-panel h2 {
+            color: #4CAF50;
+            margin-top: 0;
+            font-size: 1.2em;
+            text-align: center;
+        }
+        .motor-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .motor-grid button {
+            padding: 15px;
+            font-size: 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: #4CAF50;
+            color: white;
+            transition: all 0.2s;
+        }
+        .motor-grid button:hover {
+            background: #45a049;
+            transform: scale(1.05);
+        }
+        .motor-grid button:active {
+            background: #3d8b40;
+            transform: scale(0.95);
+        }
+        .motor-grid .empty {
+            background: transparent;
+            cursor: default;
+        }
+        .motor-grid .empty:hover {
+            background: transparent;
+            transform: none;
+        }
+        .speed-control {
+            margin: 15px 0;
+        }
+        .speed-control label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        .speed-control input {
+            width: 100%;
+            height: 30px;
+            cursor: pointer;
+        }
+        .speed-display {
+            text-align: center;
+            font-size: 24px;
+            color: #4CAF50;
+            font-weight: bold;
+            margin-top: 8px;
+        }
+        .servo-control {
+            margin-top: 15px;
+        }
+        .servo-control label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+        .servo-buttons {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .servo-buttons button {
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: #2196F3;
+            color: white;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .servo-buttons button:hover {
+            background: #1976D2;
+            transform: scale(1.05);
+        }
+        .servo-buttons button:active {
+            background: #1565C0;
+            transform: scale(0.95);
+        }
+        .center-btn {
+            margin-top: 10px;
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background: #FF9800;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        .center-btn:hover {
+            background: #F57C00;
+            transform: scale(1.02);
+        }
+        @media (max-width: 768px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 Robot Car Control Panel</h1>
+        
+        <div class="main-grid">
+            <!-- Video Feed Section -->
+            <div class="video-section">
+                <img src="{{ url_for('video_feed') }}" class="video-feed" alt="Camera Stream">
+                <div class="info">
+                    <p><strong>Status:</strong> Online | <strong>Resolution:</strong> 640x480 | <strong>FPS:</strong> ~30</p>
+                    <p style="font-size: 0.9em; margin-top: 10px;">Obstacle sensors, ultrasonic distance, and timestamp overlay enabled</p>
+                </div>
+            </div>
+            
+            <!-- Control Panels Section -->
+            <div class="controls-section">
+                <!-- Motor Control Panel -->
+                <div class="control-panel">
+                    <h2>🚗 Motor Control</h2>
+                    
+                    <div class="speed-control">
+                        <label for="speedSlider">Speed Control</label>
+                        <input type="range" id="speedSlider" min="0" max="100" value="50" oninput="updateSpeed(this.value)">
+                        <div class="speed-display"><span id="speedValue">50</span>%</div>
+                    </div>
+                    
+                    <div class="motor-grid">
+                        <button class="empty"></button>
+                        <button onclick="sendCommand('forward')" title="Forward">⬆️</button>
+                        <button class="empty"></button>
+                        <button onclick="sendCommand('left')" title="Turn Left">⬅️</button>
+                        <button onclick="sendCommand('stop')" title="Stop">⏹️</button>
+                        <button onclick="sendCommand('right')" title="Turn Right">➡️</button>
+                        <button class="empty"></button>
+                        <button onclick="sendCommand('backward')" title="Backward">⬇️</button>
+                        <button class="empty"></button>
+                    </div>
+                </div>
+                
+                <!-- Camera Servo Control Panel -->
+                <div class="control-panel">
+                    <h2>📹 Camera Servo Control</h2>
+                    
+                    <div class="speed-control">
+                        <label for="servoSpeedSlider">Servo Speed</label>
+                        <input type="range" id="servoSpeedSlider" min="1" max="10" value="5" oninput="updateServoSpeed(this.value)">
+                        <div class="speed-display"><span id="servoSpeedValue">5</span></div>
+                    </div>
+                    
+                    <div class="servo-control">
+                        <label>Pan (Horizontal)</label>
+                        <div class="servo-buttons">
+                            <button onclick="sendServo('pan', 120)">⬅️ Left</button>
+                            <button onclick="sendServo('pan', 90)">⏺️ Center</button>
+                            <button onclick="sendServo('pan', 60)">➡️ Right</button>
+                        </div>
+                    </div>
+                    
+                    <div class="servo-control">
+                        <label>Tilt (Vertical)</label>
+                        <div class="servo-buttons">
+                            <button onclick="sendServo('tilt', 60)">⬆️ Up</button>
+                            <button onclick="sendServo('tilt', 90)">⏺️ Center</button>
+                            <button onclick="sendServo('tilt', 120)">⬇️ Down</button>
+                        </div>
+                    </div>
+                    
+                    <button class="center-btn" onclick="sendServo('center', 90)">🎯 Center All</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let servoSpeed = 5; // Default servo speed
+        
+        function updateSpeed(value) {
+            document.getElementById('speedValue').textContent = value;
+            fetch('/set_speed?value=' + value)
+                .then(response => response.json())
+                .then(data => console.log('Speed set:', data))
+                .catch(error => console.error('Error:', error));
+        }
+        
+        function updateServoSpeed(value) {
+            servoSpeed = value;
+            document.getElementById('servoSpeedValue').textContent = value;
+        }
+        
+        function sendCommand(cmd) {
+            fetch('/motor?cmd=' + cmd)
+                .then(response => response.json())
+                .then(data => console.log('Command sent:', data))
+                .catch(error => console.error('Error:', error));
+        }
+        
+        function sendServo(axis, angle) {
+            fetch('/servo?axis=' + axis + '&angle=' + angle + '&speed=' + servoSpeed)
+                .then(response => response.json())
+                .then(data => console.log('Servo moved:', data))
+                .catch(error => console.error('Error:', error));
+        }
+    </script>
+</body>
+</html>

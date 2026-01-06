@@ -58,8 +58,8 @@ class RobotCar:
         )
         
         self.ultrasonic = UltrasonicSensor(
-            trigger_pin=17,
-            echo_pin=18
+            trigger_pin=20,
+            echo_pin=21
         )
         
         self.buzzer = Buzzer(pin=26)
