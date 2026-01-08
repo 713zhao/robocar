@@ -1,0 +1,19 @@
+[Unit]
+Description=Robot Car Main Program
+After=network.target
+
+[Service]
+Type=simple
+User=eric
+WorkingDirectory=/home/eric/makerobo_code
+ExecStart=/usr/bin/python3 /home/eric/makerobo_code/robot_main.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Environment variables
+Environment="PYTHONUNBUFFERED=1"
+
+[Install]
+WantedBy=multi-user.target
