@@ -266,6 +266,8 @@ class Robot:
         
         # State tracking
         is_stopped = False  # Track if we're in stopped state
+        last_left_blocked = False
+        last_right_blocked = False
         
         self.motors.set_speed(max_speed)
         
@@ -323,18 +325,49 @@ class Robot:
                         self.buzzer.beep(0.1)  # Warning beep
                         time.sleep(0.3)
                     
-                    # Turn left to find clear path
-                    print(f"\n🔄 Turning left to find clear path (target > {safe_distance}cm)...")
+                    # Check side sensors to determine best turn direction
+                    left_blocked = self.obstacle_sensors.read_left()
+                    right_blocked = self.obstacle_sensors.read_right()
+                    print(f"   DEBUG: Side sensors - Left: {'BLOCKED' if left_blocked else 'CLEAR'}, Right: {'BLOCKED' if right_blocked else 'CLEAR'}")
+                    
+                    # Determine turn direction based on side sensors
+                    if left_blocked and right_blocked:
+                        # Both sides blocked - reverse first
+                        print(f"\n⚠️  Both sides blocked - REVERSING first...")
+                        self.motors.set_speed(20)
+                        self.motors.backward()
+                        time.sleep(0.5)
+                        self.motors.stop()
+                        time.sleep(0.2)
+                        # After reversing, default to left
+                        turn_direction = 'left'
+                        turn_function = self.motors.turn_left
+                    elif right_blocked and not left_blocked:
+                        # Right blocked, left clear - turn left
+                        turn_direction = 'left'
+                        turn_function = self.motors.turn_left
+                        print(f"\n🔄 Right blocked, turning LEFT to find clear path (target > {safe_distance}cm)...")
+                    elif left_blocked and not right_blocked:
+                        # Left blocked, right clear - turn right
+                        turn_direction = 'right'
+                        turn_function = self.motors.turn_right
+                        print(f"\n🔄 Left blocked, turning RIGHT to find clear path (target > {safe_distance}cm)...")
+                    else:
+                        # Both clear - default to left
+                        turn_direction = 'left'
+                        turn_function = self.motors.turn_left
+                        print(f"\n🔄 Both sides clear, turning LEFT (default) to find clear path (target > {safe_distance}cm)...")
+                    
                     self.motors.set_speed(20)  # Set speed to 20% for turning
-                    print(f"   DEBUG: Turn speed set to 20%")
+                    print(f"   DEBUG: Turn speed set to 20%, direction: {turn_direction.upper()}")
                     
                     turn_count = 0
                     while autonomous_mode:
                         turn_count += 1
                         print(f"   DEBUG: Turn iteration {turn_count}")
                         
-                        # Turn left for ~10 degrees (0.15s at turn speed)
-                        self.motors.turn_left()
+                        # Turn for ~10 degrees (0.15s at turn speed)
+                        turn_function()
                         time.sleep(0.15)
                         self.motors.stop()
                         time.sleep(0.2)
@@ -378,6 +411,21 @@ class Robot:
                     speed = int(((distance - stop_distance) / distance_range) * speed_range)
                     speed = max(0, min(max_speed, speed))  # Clamp between 0 and max_speed
                     
+                    # Check side sensors and adjust speed if needed
+                    left_blocked = self.obstacle_sensors.read_left()
+                    right_blocked = self.obstacle_sensors.read_right()
+                    
+                    # Reduce speed further if side obstacles detected
+                    if left_blocked or right_blocked:
+                        speed = max(13, int(speed * 0.7))  # Reduce to 70% of calculated speed
+                        if left_blocked != last_left_blocked or right_blocked != last_right_blocked:
+                            side_status = []
+                            if left_blocked: side_status.append("LEFT")
+                            if right_blocked: side_status.append("RIGHT")
+                            print(f"\n⚠️  Side obstacle: {' & '.join(side_status)} - Reducing speed to {speed}%")
+                            last_left_blocked = left_blocked
+                            last_right_blocked = right_blocked
+                    
                     # Enforce minimum speed of 13% unless stopping completely
                     min_speed = 13
                     if speed > 0 and speed < min_speed:
@@ -402,11 +450,32 @@ class Robot:
                     # Safe distance - normal speed
                     is_stopped = False  # Reset stopped state when we start moving
                     
-                    if self.motors.speed != max_speed:
-                        print(f"\n✅ Path clear ({distance:.1f}cm > {safe_distance}cm) - Speed: {max_speed}%")
-                        print(f"   DEBUG: Setting motor speed to {max_speed}%")
-                        self.motors.set_speed(max_speed)
-                    print(f"   DEBUG: Moving forward at {max_speed}%")
+                    # Check side sensors even at safe distance
+                    left_blocked = self.obstacle_sensors.read_left()
+                    right_blocked = self.obstacle_sensors.read_right()
+                    
+                    # Adjust speed if tight space detected
+                    target_speed = max_speed
+                    if left_blocked or right_blocked:
+                        target_speed = int(max_speed * 0.8)  # Reduce to 80% if in tight space
+                        if left_blocked != last_left_blocked or right_blocked != last_right_blocked:
+                            side_status = []
+                            if left_blocked: side_status.append("LEFT")
+                            if right_blocked: side_status.append("RIGHT")
+                            print(f"\n⚠️  Tight space detected: {' & '.join(side_status)} - Cautious speed: {target_speed}%")
+                            last_left_blocked = left_blocked
+                            last_right_blocked = right_blocked
+                    else:
+                        # Reset side sensor tracking when clear
+                        if last_left_blocked or last_right_blocked:
+                            last_left_blocked = False
+                            last_right_blocked = False
+                    
+                    if self.motors.speed != target_speed:
+                        print(f"\n✅ Path clear ({distance:.1f}cm > {safe_distance}cm) - Speed: {target_speed}%")
+                        print(f"   DEBUG: Setting motor speed to {target_speed}%")
+                        self.motors.set_speed(target_speed)
+                    print(f"   DEBUG: Moving forward at {target_speed}%")
                     self.motors.forward()
                 
                 time.sleep(0.05)  # Loop delay

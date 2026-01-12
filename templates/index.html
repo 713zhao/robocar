@@ -288,11 +288,11 @@
                     <button class="autonomous-btn start" onclick="startAutonomous()">▶️ Start Autonomous</button>
                     <button class="autonomous-btn stop" onclick="stopAutonomous()">⏹️ Stop Autonomous</button>
                     <div style="font-size: 0.85em; color: #aaa; margin-top: 10px; text-align: center;">
-                        <p>Obstacle avoidance mode:</p>
-                        <p>• >70cm: 30% speed (normal)</p>
-                        <p>• 50-70cm: Linear speed reduction</p>
-                        <p>• <50cm: STOP completely</p>
-                        <p>• Turn left until >70cm clear</p>
+                        <p>Multi-sensor obstacle avoidance:</p>
+                        <p>• Ultrasonic: >70cm = 30%, 50cm = STOP</p>
+                        <p>• Side sensors reduce speed in tight spaces</p>
+                        <p>• Smart turn direction based on clearance</p>
+                        <p>• Auto-reverse if surrounded</p>
                     </div>
                 </div>
             </div>
