@@ -149,6 +149,59 @@
             background: #F57C00;
             transform: scale(1.02);
         }
+        .autonomous-panel {
+            background: #2a2a2a;
+            padding: 20px;
+            border-radius: 8px;
+            border: 2px solid #FF5722;
+            margin-top: 20px;
+        }
+        .autonomous-panel h2 {
+            color: #FF5722;
+            margin-top: 0;
+            font-size: 1.2em;
+            text-align: center;
+        }
+        .autonomous-btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.2s;
+            margin: 5px 0;
+        }
+        .autonomous-btn.start {
+            background: #4CAF50;
+            color: white;
+        }
+        .autonomous-btn.start:hover {
+            background: #45a049;
+        }
+        .autonomous-btn.stop {
+            background: #f44336;
+            color: white;
+        }
+        .autonomous-btn.stop:hover {
+            background: #da190b;
+        }
+        .autonomous-status {
+            text-align: center;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .autonomous-status.active {
+            background: #4CAF50;
+            color: white;
+        }
+        .autonomous-status.inactive {
+            background: #666;
+            color: white;
+        }
         @media (max-width: 768px) {
             .main-grid {
                 grid-template-columns: 1fr;
@@ -225,12 +278,35 @@
                     
                     <button class="center-btn" onclick="sendServo('center', 90)">🎯 Center All</button>
                 </div>
+                
+                <!-- Autonomous Mode Panel -->
+                <div class="autonomous-panel">
+                    <h2>🤖 Autonomous Mode</h2>
+                    <div class="autonomous-status inactive" id="autonomousStatus">
+                        Status: STOPPED
+                    </div>
+                    <button class="autonomous-btn start" onclick="startAutonomous()">▶️ Start Autonomous</button>
+                    <button class="autonomous-btn stop" onclick="stopAutonomous()">⏹️ Stop Autonomous</button>
+                    <div style="font-size: 0.85em; color: #aaa; margin-top: 10px; text-align: center;">
+                        <p>Obstacle avoidance mode:</p>
+                        <p>• >70cm: 30% speed (normal)</p>
+                        <p>• 50-70cm: Linear speed reduction</p>
+                        <p>• <50cm: STOP completely</p>
+                        <p>• Turn left until >70cm clear</p>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
     
     <script>
         let servoSpeed = 5; // Default servo speed
+        
+        // Check autonomous status on page load
+        window.onload = function() {
+            checkAutonomousStatus();
+            setInterval(checkAutonomousStatus, 2000); // Check every 2 seconds
+        };
         
         function updateSpeed(value) {
             document.getElementById('speedValue').textContent = value;
@@ -256,6 +332,42 @@
             fetch('/servo?axis=' + axis + '&angle=' + angle + '&speed=' + servoSpeed)
                 .then(response => response.json())
                 .then(data => console.log('Servo moved:', data))
+                .catch(error => console.error('Error:', error));
+        }
+        
+        function startAutonomous() {
+            fetch('/autonomous?action=start')
+                .then(response => response.json())
+                .then(data => {
+                    console.log('Autonomous mode:', data);
+                    checkAutonomousStatus();
+                })
+                .catch(error => console.error('Error:', error));
+        }
+        
+        function stopAutonomous() {
+            fetch('/autonomous?action=stop')
+                .then(response => response.json())
+                .then(data => {
+                    console.log('Autonomous mode:', data);
+                    checkAutonomousStatus();
+                })
+                .catch(error => console.error('Error:', error));
+        }
+        
+        function checkAutonomousStatus() {
+            fetch('/autonomous?action=status')
+                .then(response => response.json())
+                .then(data => {
+                    const statusElement = document.getElementById('autonomousStatus');
+                    if (data.autonomous_mode) {
+                        statusElement.textContent = 'Status: ACTIVE';
+                        statusElement.className = 'autonomous-status active';
+                    } else {
+                        statusElement.textContent = 'Status: STOPPED';
+                        statusElement.className = 'autonomous-status inactive';
+                    }
+                })
                 .catch(error => console.error('Error:', error));
         }
     </script>

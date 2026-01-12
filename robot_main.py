@@ -26,6 +26,8 @@ robot = None
 streaming = True
 frame_lock = Lock()
 current_frame = None
+autonomous_mode = False
+autonomous_thread = None
 
 class Robot:
     """Main robot controller"""
@@ -236,6 +238,185 @@ class Robot:
         
         return passed == total
     
+    def obstacle_avoidance_loop(self):
+        """
+        Autonomous obstacle avoidance algorithm:
+        - Linear speed reduction from 70cm (30% speed) to 50cm (0% stop)
+        - Distance filtering to avoid jumpy readings
+        - Turn left in 10-degree increments until distance > 70cm
+        - Continue forward
+        """
+        global autonomous_mode
+        
+        print("\n🤖 Starting autonomous obstacle avoidance mode...")
+        
+        # Distance filter buffer for smoothing
+        distance_buffer = []
+        buffer_size = 5
+        
+        # Speed thresholds
+        max_speed = 30  # Speed at distances > 70cm
+        safe_distance = 70  # Start reducing speed
+        stop_distance = 50  # Complete stop
+        resume_distance = 55  # Resume after stopping (hysteresis)
+        
+        # Error handling for sensor failures
+        failed_readings = 0
+        max_failed_readings = 10
+        
+        # State tracking
+        is_stopped = False  # Track if we're in stopped state
+        
+        self.motors.set_speed(max_speed)
+        
+        try:
+            while autonomous_mode:
+                # Get distance from ultrasonic sensor
+                raw_distance = self.ultrasonic.get_distance()
+                
+                if raw_distance is None:
+                    # No reading - sensor may be failing
+                    failed_readings += 1
+                    print(f"\n⚠️  WARNING: Ultrasonic sensor reading failed ({failed_readings}/{max_failed_readings})")
+                    
+                    if failed_readings >= max_failed_readings:
+                        print(f"\n❌ ERROR: Ultrasonic sensor failed {max_failed_readings} times!")
+                        print("🛑 STOPPING and DISABLING autonomous mode for safety")
+                        self.motors.stop()
+                        autonomous_mode = False
+                        self.buzzer.beep(0.2)
+                        time.sleep(0.1)
+                        self.buzzer.beep(0.2)
+                        time.sleep(0.1)
+                        self.buzzer.beep(0.2)
+                        break
+                    
+                    # Stop and wait
+                    self.motors.stop()
+                    time.sleep(0.2)
+                    continue
+                
+                # Reset failed readings counter on successful read
+                if failed_readings > 0:
+                    print(f"✅ Sensor recovered after {failed_readings} failed readings")
+                failed_readings = 0
+                
+                # Apply distance filter (moving average)
+                distance_buffer.append(raw_distance)
+                if len(distance_buffer) > buffer_size:
+                    distance_buffer.pop(0)
+                
+                # Calculate filtered distance
+                distance = sum(distance_buffer) / len(distance_buffer)
+                
+                print(f"Distance: {distance:.1f}cm (raw: {raw_distance:.1f}cm) | Speed: {self.motors.speed}% | Buffer: {len(distance_buffer)} | Stopped: {is_stopped}", end="\r")
+                
+                # Check if we need to stop or turn (with hysteresis)
+                if distance < stop_distance:
+                    # Too close - MUST turn to find clear path
+                    if not is_stopped:
+                        # First time stopping at this obstacle
+                        print(f"\n🛑 STOPPING - Obstacle too close ({distance:.1f}cm < {stop_distance}cm)")
+                        self.motors.stop()
+                        is_stopped = True
+                        print(f"   DEBUG: Motor stopped, is_stopped = True")
+                        self.buzzer.beep(0.1)  # Warning beep
+                        time.sleep(0.3)
+                    
+                    # Turn left to find clear path
+                    print(f"\n🔄 Turning left to find clear path (target > {safe_distance}cm)...")
+                    self.motors.set_speed(20)  # Set speed to 20% for turning
+                    print(f"   DEBUG: Turn speed set to 20%")
+                    
+                    turn_count = 0
+                    while autonomous_mode:
+                        turn_count += 1
+                        print(f"   DEBUG: Turn iteration {turn_count}")
+                        
+                        # Turn left for ~10 degrees (0.15s at turn speed)
+                        self.motors.turn_left()
+                        time.sleep(0.15)
+                        self.motors.stop()
+                        time.sleep(0.2)
+                        
+                        # Check distance again
+                        new_raw_distance = self.ultrasonic.get_distance()
+                        if new_raw_distance is not None:
+                            # Update filter with new reading
+                            distance_buffer.append(new_raw_distance)
+                            if len(distance_buffer) > buffer_size:
+                                distance_buffer.pop(0)
+                            new_distance = sum(distance_buffer) / len(distance_buffer)
+                            
+                            print(f"   Checking... {new_distance:.1f}cm (raw: {new_raw_distance:.1f}cm)", end="\r")
+                            
+                            if new_distance > safe_distance:
+                                print(f"\n✅ Clear path found ({new_distance:.1f}cm > {safe_distance}cm) after {turn_count} turns")
+                                self.buzzer.beep(0.05)
+                                time.sleep(0.05)
+                                self.buzzer.beep(0.05)
+                                is_stopped = False  # Reset stopped state
+                                break
+                        else:
+                            print(f"\n   ⚠️  WARNING: Sensor reading failed during turn")
+                        
+                        time.sleep(0.1)
+                
+                elif is_stopped and distance < resume_distance:
+                    # In hysteresis zone - stay stopped but check if stuck
+                    print(f"\n⏸️  Staying stopped - waiting for clearance ({distance:.1f}cm, need > {resume_distance}cm)")
+                    self.motors.stop()
+                    time.sleep(0.5)  # Wait longer before re-checking
+                
+                elif distance < safe_distance:
+                    # Linear speed reduction between stop_distance and safe_distance
+                    # Speed range: 0% at 50cm to 30% at 70cm
+                    is_stopped = False  # Reset stopped state when we start moving
+                    
+                    speed_range = max_speed - 0
+                    distance_range = safe_distance - stop_distance
+                    speed = int(((distance - stop_distance) / distance_range) * speed_range)
+                    speed = max(0, min(max_speed, speed))  # Clamp between 0 and max_speed
+                    
+                    # Enforce minimum speed of 13% unless stopping completely
+                    min_speed = 13
+                    if speed > 0 and speed < min_speed:
+                        speed = min_speed
+                    
+                    print(f"\n⚠️  Obstacle detected ({distance:.1f}cm) - Calculated speed: {speed}%")
+                    print(f"   DEBUG: Distance < {safe_distance}cm, in slow-down zone")
+                    
+                    if speed == 0:
+                        # Should not happen here, but safety check
+                        print(f"   DEBUG: Speed is 0%, stopping instead of moving forward!")
+                        self.motors.stop()
+                        is_stopped = True
+                    else:
+                        if self.motors.speed != speed:
+                            print(f"   DEBUG: Setting motor speed to {speed}%")
+                            self.motors.set_speed(speed)
+                        print(f"   DEBUG: Moving forward at {speed}%")
+                        self.motors.forward()
+                    
+                else:
+                    # Safe distance - normal speed
+                    is_stopped = False  # Reset stopped state when we start moving
+                    
+                    if self.motors.speed != max_speed:
+                        print(f"\n✅ Path clear ({distance:.1f}cm > {safe_distance}cm) - Speed: {max_speed}%")
+                        print(f"   DEBUG: Setting motor speed to {max_speed}%")
+                        self.motors.set_speed(max_speed)
+                    print(f"   DEBUG: Moving forward at {max_speed}%")
+                    self.motors.forward()
+                
+                time.sleep(0.05)  # Loop delay
+                
+        except Exception as e:
+            print(f"\n❌ Error in obstacle avoidance: {e}")
+        finally:
+            print("\n🛑 Stopping autonomous mode...")
+            self.motors.stop()
+    
     def cleanup(self):
         """Clean up all hardware resources"""
         print("\n\n🔧 Cleaning up hardware...")
@@ -395,10 +576,49 @@ def servo_control():
     except Exception as e:
         return {'status': 'error', 'message': str(e)}
 
+@app.route('/autonomous')
+def autonomous_control():
+    """Enable/disable autonomous obstacle avoidance mode"""
+    global autonomous_mode, autonomous_thread
+    
+    try:
+        action = request.args.get('action', 'status')
+        
+        if not robot or not robot.motors or not robot.ultrasonic:
+            return {'status': 'error', 'message': 'Robot not initialized'}
+        
+        if action == 'start':
+            if not autonomous_mode:
+                autonomous_mode = True
+                autonomous_thread = Thread(target=robot.obstacle_avoidance_loop, daemon=True)
+                autonomous_thread.start()
+                return {'status': 'ok', 'autonomous_mode': True, 'message': 'Autonomous mode started'}
+            else:
+                return {'status': 'ok', 'autonomous_mode': True, 'message': 'Already in autonomous mode'}
+                
+        elif action == 'stop':
+            if autonomous_mode:
+                autonomous_mode = False
+                time.sleep(0.3)  # Give thread time to stop
+                robot.motors.stop()
+                return {'status': 'ok', 'autonomous_mode': False, 'message': 'Autonomous mode stopped'}
+            else:
+                return {'status': 'ok', 'autonomous_mode': False, 'message': 'Already stopped'}
+                
+        elif action == 'status':
+            return {'status': 'ok', 'autonomous_mode': autonomous_mode}
+        
+        else:
+            return {'status': 'error', 'message': 'Unknown action'}
+            
+    except Exception as e:
+        return {'status': 'error', 'message': str(e)}
+
 def signal_handler(sig, frame):
     """Handle Ctrl+C gracefully"""
-    global streaming, robot
+    global streaming, robot, autonomous_mode
     print("\n\n⚠️  Shutdown signal received...")
+    autonomous_mode = False  # Stop autonomous mode
     streaming = False
     if robot:
         robot.cleanup()
@@ -442,6 +662,13 @@ if __name__ == '__main__':
     robot.buzzer.beep(0.1)
     time.sleep(0.2)
     robot.buzzer.beep(0.1)
+    
+    # Start autonomous mode by default
+    print("\n🤖 Starting autonomous mode by default...")
+    autonomous_mode = True
+    autonomous_thread = Thread(target=robot.obstacle_avoidance_loop, daemon=True)
+    autonomous_thread.start()
+    print("✅ Autonomous mode enabled")
     
     try:
         app.run(host='0.0.0.0', port=5000, threaded=True, debug=False)
