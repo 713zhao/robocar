@@ -49,19 +49,29 @@ class UltrasonicSensor:
                 time.sleep(0.00001)
                 GPIO.output(self.trigger_pin, GPIO.LOW)
                 
-                # Wait for echo start
-                timeout = time.time() + 0.1
+                # Wait for echo start (with timeout)
+                pulse_start = time.time()
+                timeout_start = pulse_start + 0.1  # 100ms timeout
                 while GPIO.input(self.echo_pin) == 0:
                     pulse_start = time.time()
-                    if pulse_start > timeout:
-                        continue  # Try again
+                    if pulse_start > timeout_start:
+                        break  # Timeout - try next attempt
                 
-                # Wait for echo end
-                timeout = time.time() + 0.1
+                # Check if we timed out
+                if pulse_start > timeout_start:
+                    continue  # Try next attempt
+                
+                # Wait for echo end (with timeout)
+                pulse_end = time.time()
+                timeout_end = pulse_end + 0.1  # 100ms timeout
                 while GPIO.input(self.echo_pin) == 1:
                     pulse_end = time.time()
-                    if pulse_end > timeout:
-                        continue  # Try again
+                    if pulse_end > timeout_end:
+                        break  # Timeout - try next attempt
+                
+                # Check if we timed out
+                if pulse_end > timeout_end:
+                    continue  # Try next attempt
                 
                 # Calculate distance
                 pulse_duration = pulse_end - pulse_start

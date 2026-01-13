@@ -124,7 +124,26 @@ Filtered: 64.0cm (average)
 - **Speed**: 20% during turns
 - **Increment**: ~10 degrees per iteration
 - **Duration**: 0.15s turn + 0.2s check
-- **Target**: Continue until distance > 70cm
+- **Target**: Progressive threshold (70cm → 60cm → 55cm)
+- **Max Turns**: 36 iterations (full rotation)
+
+### Progressive Threshold System
+
+To prevent getting stuck in tight spaces, the clear path threshold lowers progressively:
+
+| Turn Count | Clear Threshold | Reason |
+|-----------|----------------|--------|
+| 1-10 | 70cm | Normal clearance |
+| 11-20 | 60cm | Reduce requirement |
+| 21-30 | 55cm | Tight space mode |
+| 31-36 | 55cm | Minimum clearance |
+
+### Escape Strategy (Turn 15)
+
+If stuck after 15 turns without finding clearance:
+1. Back up for 1.0 second at 25% speed
+2. Switch turn direction (left → right or right → left)
+3. Continue turning with new direction
 
 ---
 
@@ -163,6 +182,11 @@ is_stopped: bool
     - True: Robot stopped, distance < 50cm
     - False: Robot moving
     - Hysteresis: Requires 55cm to clear
+
+stuck_counter: int
+    - Counts iterations stuck in hysteresis zone
+    - Forces turn after 10 cycles (~5 seconds)
+    - Prevents infinite waiting
 
 last_left_blocked: bool
 last_right_blocked: bool
@@ -305,10 +329,12 @@ GET /autonomous?action=status  → Get current status
 | Issue | Cause | Solution |
 |-------|-------|----------|
 | Stops immediately | Object at 50cm | Move obstacle or robot |
-| Won't turn | Stuck in hysteresis | Check distance 50-55cm |
+| Won't turn | Stuck in hysteresis | Waits 10 cycles then auto-turns |
+| Keeps turning | Tight corner/space | Uses progressive threshold (70→55cm) |
 | Sensor disabled | 10+ failed readings | Restart robot, check wiring |
 | Oscillating | Speed too high | Already limited to 13% min |
 | Scraping walls | Side sensors off | Check sensor connections |
+| Stuck in corner | No escape path | Backs up at turn 15, reverses direction |
 
 ---
 
@@ -342,6 +368,7 @@ GET /autonomous?action=status  → Get current status
 | 2.0 | Jan 12, 2026 | Added distance filtering & hysteresis |
 | 3.0 | Jan 12, 2026 | Multi-sensor integration (Option 4) |
 | 3.1 | Jan 12, 2026 | Obstacle sensor hysteresis/debouncing |
+| 3.2 | Jan 13, 2026 | Progressive threshold & escape strategy |
 
 ---
 

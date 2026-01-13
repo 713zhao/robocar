@@ -96,8 +96,9 @@ class PCA9685:
 class MotorController:
     """Controls 4-wheel mecanum motors using PCA9685"""
     
-    def __init__(self):
+    def __init__(self, debug=True):
         """Initialize 4-wheel mecanum motor controller"""
+        self.debug = debug
         # Motor A (front-left)
         self.PWMA = 0
         self.AIN1 = 2
@@ -125,6 +126,11 @@ class MotorController:
         self.pwm.setPWMFreq(50)
         
         # Setup GPIO for Motor D direction
+        # Need to set pin_factory to prevent GPIO busy error
+        from gpiozero.pins.rpigpio import RPiGPIOFactory
+        from gpiozero import Device
+        Device.pin_factory = RPiGPIOFactory()
+        
         self.motorD1 = LED(self.DIN1)
         self.motorD2 = LED(self.DIN2)
         
@@ -196,7 +202,10 @@ class MotorController:
         Args:
             speed: Speed percentage (0-100)
         """
+        old_speed = self.speed
         self.speed = max(0, min(100, speed))
+        if self.debug and old_speed != self.speed:
+            print(f"  [MOTOR] Speed changed: {old_speed}% -> {self.speed}%")
     
     def forward(self, duration: Optional[float] = None):
         """
@@ -205,6 +214,8 @@ class MotorController:
         Args:
             duration: Optional duration in seconds
         """
+        if self.debug:
+            print(f"  [MOTOR] forward() called, speed={self.speed}%{f', duration={duration}s' if duration else ''}")
         for motor in range(4):
             self._motor_run(motor, 'forward', self.speed)
         
@@ -219,6 +230,8 @@ class MotorController:
         Args:
             duration: Optional duration in seconds
         """
+        if self.debug:
+            print(f"  [MOTOR] backward() called, speed={self.speed}%{f', duration={duration}s' if duration else ''}")
         for motor in range(4):
             self._motor_run(motor, 'backward', self.speed)
         
@@ -233,6 +246,8 @@ class MotorController:
         Args:
             duration: Optional duration in seconds
         """
+        if self.debug:
+            print(f"  [MOTOR] turn_left() called, speed={self.speed}%{f', duration={duration}s' if duration else ''}")
         self._motor_run(0, 'backward', self.speed)
         self._motor_run(1, 'forward', self.speed)
         self._motor_run(2, 'backward', self.speed)
@@ -249,6 +264,8 @@ class MotorController:
         Args:
             duration: Optional duration in seconds
         """
+        if self.debug:
+            print(f"  [MOTOR] turn_right() called, speed={self.speed}%{f', duration={duration}s' if duration else ''}")
         self._motor_run(0, 'forward', self.speed)
         self._motor_run(1, 'backward', self.speed)
         self._motor_run(2, 'forward', self.speed)
@@ -292,6 +309,8 @@ class MotorController:
     
     def stop(self):
         """Stop all motors"""
+        if self.debug:
+            print(f"  [MOTOR] stop() called - stopping all 4 motors")
         for motor in range(4):
             self._motor_stop(motor)
     

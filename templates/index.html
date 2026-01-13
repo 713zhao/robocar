@@ -202,6 +202,83 @@
             background: #666;
             color: white;
         }
+        .config-panel {
+            background: #2a2a2a;
+            padding: 20px;
+            border-radius: 8px;
+            border: 2px solid #9C27B0;
+            margin-top: 20px;
+        }
+        .config-panel h2 {
+            color: #9C27B0;
+            margin-top: 0;
+            font-size: 1.2em;
+            text-align: center;
+        }
+        .config-item {
+            margin: 15px 0;
+        }
+        .config-item label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9em;
+            color: #9C27B0;
+            font-weight: bold;
+        }
+        .config-item input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #9C27B0;
+            border-radius: 4px;
+            background: #1a1a1a;
+            color: #fff;
+            font-size: 14px;
+        }
+        .config-item input[type="checkbox"] {
+            width: auto;
+            height: 20px;
+            cursor: pointer;
+            accent-color: #9C27B0;
+        }
+        .config-item input:focus {
+            outline: none;
+            border-color: #E1BEE7;
+        }
+        .config-value {
+            text-align: right;
+            font-size: 0.85em;
+            color: #E1BEE7;
+            margin-top: 3px;
+        }
+        .config-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .config-btn {
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        .config-btn.save {
+            background: #9C27B0;
+            color: white;
+        }
+        .config-btn.save:hover {
+            background: #7B1FA2;
+        }
+        .config-btn.reset {
+            background: #666;
+            color: white;
+        }
+        .config-btn.reset:hover {
+            background: #555;
+        }
         @media (max-width: 768px) {
             .main-grid {
                 grid-template-columns: 1fr;
@@ -295,6 +372,119 @@
                         <p>• Auto-reverse if surrounded</p>
                     </div>
                 </div>
+                
+                <!-- Algorithm Configuration Panel -->
+                <div class="config-panel">
+                    <h2>⚙️ Algorithm Config</h2>
+                    <div class="config-item">
+                        <label for="maxSpeed">Max Speed (%)</label>
+                        <input type="number" id="maxSpeed" min="10" max="100" value="30" onchange="updateConfig('max_speed', this.value, this)">
+                        <div class="config-value">Speed at safe distance</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="safeDistance">Safe Distance (cm)</label>
+                        <input type="number" id="safeDistance" min="30" max="200" value="70" onchange="updateConfig('safe_distance', this.value, this)">
+                        <div class="config-value">Start slowing down</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="stopDistance">Stop Distance (cm)</label>
+                        <input type="number" id="stopDistance" min="10" max="100" value="50" onchange="updateConfig('stop_distance', this.value, this)">
+                        <div class="config-value">Complete stop</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="resumeDistance">Resume Distance (cm)</label>
+                        <input type="number" id="resumeDistance" min="10" max="100" value="55" onchange="updateConfig('resume_distance', this.value, this)">
+                        <div class="config-value">Resume after stop</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="turnSpeed">Turn Speed (%)</label>
+                        <input type="number" id="turnSpeed" min="10" max="50" value="20" onchange="updateConfig('turn_speed', this.value, this)">
+                        <div class="config-value">Speed while turning</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="bufferSize">Filter Buffer Size</label>
+                        <input type="number" id="bufferSize" min="1" max="10" value="5" onchange="updateConfig('buffer_size', this.value, this)">
+                        <div class="config-value">Smoothing samples</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="escapeTime">Escape Time (s)</label>
+                        <input type="number" id="escapeTime" min="1" max="10" step="0.5" value="3.0" onchange="updateConfig('escape_time', this.value, this)">
+                        <div class="config-value">Trigger backup maneuver</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="speedChangeThreshold">Speed Change Threshold (%)</label>
+                        <input type="number" id="speedChangeThreshold" min="1" max="20" value="5" onchange="updateConfig('speed_change_threshold', this.value, this)">
+                        <div class="config-value">Min speed diff to change</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="speedChangeInterval">Speed Change Interval (s)</label>
+                        <input type="number" id="speedChangeInterval" min="0.1" max="2.0" step="0.1" value="0.2" onchange="updateConfig('speed_change_interval', this.value, this)">
+                        <div class="config-value">Min time between changes</div>
+                    </div>
+                    
+                    <h3 style="color: #4CAF50; margin-top: 20px; margin-bottom: 10px;">🔊 Sound Settings</h3>
+                    
+                    <div class="config-item">
+                        <label for="soundEnable">Master Sound Enable</label>
+                        <input type="checkbox" id="soundEnable" checked onchange="updateConfig('sound_enable', this.checked, this)">
+                        <div class="config-value">Enable all sounds</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundUseBuzzer">Use Buzzer</label>
+                        <input type="checkbox" id="soundUseBuzzer" checked onchange="updateConfig('sound_use_buzzer', this.checked, this)">
+                        <div class="config-value">Buzzer beep patterns</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundUseAudio">Use Audio Files</label>
+                        <input type="checkbox" id="soundUseAudio" onchange="updateConfig('sound_use_audio', this.checked, this)">
+                        <div class="config-value">WAV file playback</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundStartup">Startup Sound</label>
+                        <input type="checkbox" id="soundStartup" checked onchange="updateConfig('sound_startup', this.checked, this)">
+                        <div class="config-value">Robot ready beep</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundAutoStart">Auto Start Sound</label>
+                        <input type="checkbox" id="soundAutoStart" checked onchange="updateConfig('sound_auto_start', this.checked, this)">
+                        <div class="config-value">Autonomous mode start</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundAutoStop">Auto Stop Sound</label>
+                        <input type="checkbox" id="soundAutoStop" checked onchange="updateConfig('sound_auto_stop', this.checked, this)">
+                        <div class="config-value">Autonomous mode stop</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundObstacle">Obstacle Sound</label>
+                        <input type="checkbox" id="soundObstacle" checked onchange="updateConfig('sound_obstacle', this.checked, this)">
+                        <div class="config-value">Obstacle detected</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundTurnStart">Turn Start Sound</label>
+                        <input type="checkbox" id="soundTurnStart" checked onchange="updateConfig('sound_turn_start', this.checked, this)">
+                        <div class="config-value">Starting turn</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundPathClear">Path Clear Sound</label>
+                        <input type="checkbox" id="soundPathClear" checked onchange="updateConfig('sound_path_clear', this.checked, this)">
+                        <div class="config-value">Clear path found</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundEscape">Escape Sound</label>
+                        <input type="checkbox" id="soundEscape" checked onchange="updateConfig('sound_escape', this.checked, this)">
+                        <div class="config-value">Escape maneuver</div>
+                    </div>
+                    <div class="config-item">
+                        <label for="soundStuck">Stuck Sound</label>
+                        <input type="checkbox" id="soundStuck" checked onchange="updateConfig('sound_stuck', this.checked, this)">
+                        <div class="config-value">Max turn duration</div>
+                    </div>
+                    
+                    <div class="config-buttons">
+                        <button class="config-btn save" onclick="loadConfig()">🔄 Refresh</button>
+                        <button class="config-btn reset" onclick="resetConfig()">↺ Reset</button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -306,6 +496,7 @@
         window.onload = function() {
             checkAutonomousStatus();
             setInterval(checkAutonomousStatus, 2000); // Check every 2 seconds
+            loadConfig(); // Load configuration values
         };
         
         function updateSpeed(value) {
@@ -369,6 +560,81 @@
                     }
                 })
                 .catch(error => console.error('Error:', error));
+        }
+        
+        function loadConfig() {
+            fetch('/config?action=get')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'ok' && data.config) {
+                        const config = data.config;
+                        document.getElementById('maxSpeed').value = config.max_speed;
+                        document.getElementById('safeDistance').value = config.safe_distance;
+                        document.getElementById('stopDistance').value = config.stop_distance;
+                        document.getElementById('resumeDistance').value = config.resume_distance;
+                        document.getElementById('turnSpeed').value = config.turn_speed;
+                        document.getElementById('bufferSize').value = config.buffer_size;
+                        document.getElementById('escapeTime').value = config.escape_time;
+                        document.getElementById('speedChangeThreshold').value = config.speed_change_threshold;
+                        document.getElementById('speedChangeInterval').value = config.speed_change_interval;
+                        // Sound settings
+                        document.getElementById('soundEnable').checked = config.sound_enable !== false;
+                        document.getElementById('soundUseBuzzer').checked = config.sound_use_buzzer !== false;
+                        document.getElementById('soundUseAudio').checked = config.sound_use_audio === true;
+                        document.getElementById('soundStartup').checked = config.sound_startup !== false;
+                        document.getElementById('soundAutoStart').checked = config.sound_auto_start !== false;
+                        document.getElementById('soundAutoStop').checked = config.sound_auto_stop !== false;
+                        document.getElementById('soundObstacle').checked = config.sound_obstacle !== false;
+                        document.getElementById('soundTurnStart').checked = config.sound_turn_start !== false;
+                        document.getElementById('soundPathClear').checked = config.sound_path_clear !== false;
+                        document.getElementById('soundEscape').checked = config.sound_escape !== false;
+                        document.getElementById('soundStuck').checked = config.sound_stuck !== false;
+                        console.log('Config loaded:', config);
+                    }
+                })
+                .catch(error => console.error('Error loading config:', error));
+        }
+        
+        function updateConfig(param, value, inputElement) {
+            fetch('/config?action=set&param=' + param + '&value=' + value)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'ok') {
+                        console.log('Config updated:', param, '=', data.value);
+                        // Visual feedback
+                        if (inputElement) {
+                            inputElement.style.borderColor = '#4CAF50';
+                            setTimeout(() => {
+                                inputElement.style.borderColor = '#9C27B0';
+                            }, 500);
+                        }
+                    } else {
+                        console.error('Config update failed:', data);
+                        alert('Failed to update: ' + data.message);
+                    }
+                })
+                .catch(error => {
+                    console.error('Error updating config:', error);
+                    alert('Error updating configuration');
+                });
+        }
+        
+        function resetConfig() {
+            if (confirm('Reset all parameters to default values?')) {
+                fetch('/config?action=reset')
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'ok') {
+                            console.log('Config reset:', data.config);
+                            loadConfig(); // Reload values into form
+                            alert('Configuration reset to defaults!');
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error resetting config:', error);
+                        alert('Error resetting configuration');
+                    });
+            }
         }
     </script>
 </body>

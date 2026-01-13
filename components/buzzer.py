@@ -72,4 +72,8 @@ class Buzzer:
     
     def cleanup(self):
         """Clean up resources"""
-        self.off()
+        try:
+            self.off()
+        except RuntimeError:
+            # GPIO already cleaned up
+            pass
