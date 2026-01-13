@@ -1,5 +1,5 @@
 {
-    "max_speed": 65,
+    "max_speed": 40,
     "safe_distance": 75,
     "stop_distance": 30,
     "resume_distance": 55,
@@ -13,7 +13,7 @@
     "speed_change_threshold": 5,
     "speed_change_interval": 0.2,
     "sound_enable": true,
-    "sound_use_buzzer": true,
+    "sound_use_buzzer": false,
     "sound_use_audio": true,
     "sound_startup": true,
     "sound_auto_start": true,

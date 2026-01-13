@@ -1,0 +1,22 @@
+[Unit]
+Description=Auto-connect FEDOG Bluetooth Speaker
+After=bluetooth.target
+Wants=bluetooth.target
+
+[Service]
+Type=oneshot
+User=eric
+WorkingDirectory=/home/eric/makerobo_code
+ExecStart=/bin/bash /home/eric/makerobo_code/connect_fedog.sh
+RemainAfterExit=yes
+StandardOutput=journal
+StandardError=journal
+
+# Retry if speaker not ready yet
+Restart=on-failure
+RestartSec=10
+StartLimitBurst=5
+StartLimitIntervalSec=120
+
+[Install]
+WantedBy=multi-user.target

@@ -52,7 +52,7 @@ DEFAULT_CONFIG = {
     'speed_change_interval': 0.2,  # Minimum time between speed changes (seconds)
     # Sound settings
     'sound_enable': True,           # Master sound enable/disable
-    'sound_use_buzzer': True,       # Use buzzer for sounds
+    'sound_use_buzzer': False,      # Use buzzer for sounds (DISABLED - using wav files only)
     'sound_use_audio': True,        # Use audio files (requires speaker)
     'sound_startup': True,          # Startup/ready sound
     'sound_auto_start': True,       # Autonomous mode start
@@ -208,6 +208,7 @@ class Robot:
         try:
             print("\n1. Motors (PCA9685 I2C)...")
             self.motors = MotorController()
+            self.motors.stop()  # Ensure motors are stopped on startup
             self.components_status['motors'] = True
             
             print("\n2. Obstacle Sensors (GPIO 12, 16)...")
@@ -798,7 +799,10 @@ class Robot:
         """Clean up all hardware resources"""
         print("\n\n🔧 Cleaning up hardware...")
         
+        # Stop motors FIRST for safety
         if hasattr(self, 'motors'):
+            print("   🛑 Stopping motors...")
+            self.motors.stop()
             self.motors.cleanup()
         if hasattr(self, 'camera_servo'):
             self.camera_servo.cleanup()
@@ -1055,6 +1059,10 @@ def signal_handler(sig, frame):
     print("\n\n⚠️  Shutdown signal received...")
     autonomous_mode = False  # Stop autonomous mode
     streaming = False
+    # Stop motors immediately for safety
+    if robot and hasattr(robot, 'motors'):
+        print("   🛑 Emergency stop - motors stopping...")
+        robot.motors.stop()
     if robot:
         robot.cleanup()
     sys.exit(0)

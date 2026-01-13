@@ -17,8 +17,8 @@ if [ ! -z "$CONNECTED" ]; then
 fi
 
 echo "🔗 Establishing connection..."
-sudo hcitool cc $MAC
-sleep 2
+bluetoothctl connect $MAC > /dev/null 2>&1
+sleep 3
 
 # Verify connection
 CONNECTED=$(bluetoothctl info $MAC | grep "Connected: yes")
