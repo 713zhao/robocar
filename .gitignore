@@ -146,3 +146,6 @@ Thumbs.db
 
 # Documentation builds
 docs/_build/
+
+# Git worktrees
+.worktrees/
