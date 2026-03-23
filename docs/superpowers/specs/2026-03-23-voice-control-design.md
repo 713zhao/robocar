@@ -30,6 +30,7 @@ We will use a hybrid approach to balance reliability, latency, and ease of use:
 1.  **Wake Word Engine (Offline/Local):** **Picovoice Porcupine**
     *   **Reasoning:** Highly accurate keyword spotting on Raspberry Pi with very low CPU usage. It handles the continuous listening aspect without sending audio over the network.
     *   **Keyword:** We will use one of the free built-in keywords (e.g., "porcupine", "picovoice", or "bumblebee").
+    *   **API Key:** Requires a free Picovoice Access Key to initialize. This will be loaded from a `.env` file or config file to keep it secure.
 2.  **Speech-to-Text Engine (Online):** **Google Speech Recognition via the `SpeechRecognition` library.**
     *   **Reasoning:** Once the wake word is triggered, capturing a few seconds of audio and sending it to Google's API provides the highest accuracy for natural language commands without requiring a heavy local language model on the Pi.
 3.  **Audio Capture:** **PyAudio**
@@ -84,4 +85,5 @@ The parser will look for keywords within the recognized text to allow for natura
 ## Error Handling & Edge Cases
 *   **Microphone Disconnected:** The initialization must catch PyAudio errors gracefully and log a clear message ("No microphone found") rather than crashing the main application. The voice feature will simply be disabled.
 *   **Internet Disconnected:** The `recognize_google()` call must be wrapped in a try/except block. If `RequestError` is caught, the system should notify the user via beep/log and return to wake word listening.
-*   **Thread Safety:** Since the voice thread will be calling methods like `robot.forward()`, we must ensure these methods don't conflict with ongoing autonomous modes (like obstacle avoidance). A simple lock or state check (e.g., `if self.current_mode == "idle":`) may be necessary within the `RobotCar` class to prevent voice commands from interrupting critical maneuvers, or alternatively, voice commands could forcefully override the current mode. *Decision: Voice commands will override and stop any currently running autonomous mode for safety.*
+*   **Thread Safety:** Since the voice thread will be calling methods like `robot.forward()`, we must ensure these methods don't conflict with ongoing autonomous modes (like obstacle avoidance). 
+    *   *Decision:* The `RobotCar` class will use an atomic `self._stop_event = threading.Event()` flag. When a voice command is triggered, the `VoiceController` will set this event. All continuous autonomous loops (`while True` in patrol or obstacle avoidance) must check this flag (`if self._stop_event.is_set(): break`) on every iteration to exit gracefully before the voice command executes.
