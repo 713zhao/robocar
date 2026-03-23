@@ -1,0 +1,87 @@
+# Voice Control Integration Design Specification
+
+## Overview
+This specification details the addition of a voice control feature to the existing Raspberry Pi 4 Robot Car OOP project. The system will use a hybrid offline/online approach to allow hands-free voice commands while minimizing false positives and network usage.
+
+## Architecture & Integration
+
+The voice functionality will be encapsulated in a new component class, `VoiceController`, following the project's established OOP patterns.
+
+### Component Diagram Update
+```text
+robot_car_oop.py (Main RobotCar class)
+    ├── MotorController
+    ├── UltrasonicSensor
+    ├── Buzzer
+    ├── ... (existing components)
+    └── VoiceController (NEW - Voice recognition and command parsing)
+```
+
+### Integration Points
+1.  **Component Creation:** `components/voice_controller.py` will be created.
+2.  **Main Class Update:** `robot_car_oop.py` will be updated to optionally instantiate `VoiceController`.
+3.  **Event Loop:** The `VoiceController` will need to run in a background thread to continuously listen for the wake word without blocking the main program's interactive menu or autonomous modes.
+4.  **Callbacks/Command Routing:** The `VoiceController` will map recognized text to actions by calling methods on the parent `RobotCar` instance (e.g., `self.robot.forward()`).
+
+## Software Stack
+
+We will use a hybrid approach to balance reliability, latency, and ease of use:
+
+1.  **Wake Word Engine (Offline/Local):** **Picovoice Porcupine**
+    *   **Reasoning:** Highly accurate keyword spotting on Raspberry Pi with very low CPU usage. It handles the continuous listening aspect without sending audio over the network.
+    *   **Keyword:** We will use one of the free built-in keywords (e.g., "porcupine", "picovoice", or "bumblebee").
+2.  **Speech-to-Text Engine (Online):** **Google Speech Recognition via the `SpeechRecognition` library.**
+    *   **Reasoning:** Once the wake word is triggered, capturing a few seconds of audio and sending it to Google's API provides the highest accuracy for natural language commands without requiring a heavy local language model on the Pi.
+3.  **Audio Capture:** **PyAudio**
+    *   **Reasoning:** Standard library for interfacing with ALSA/PortAudio on Linux to read microphone streams.
+
+## Hardware Requirements
+*   **Microphone:** A standard USB microphone connected to the Raspberry Pi 4. (The Pi has no built-in mic).
+*   **Network:** An active Wi-Fi/Ethernet connection is required for the command resolution phase (Google API).
+
+## Workflow
+
+The background thread inside `VoiceController` will execute the following state machine:
+
+1.  **LISTENING (Wake Word):** Continuously read small chunks of audio from the microphone and feed them to the Porcupine engine.
+2.  **TRIGGERED:** When Porcupine detects the wake word:
+    *   Pause Porcupine processing.
+    *   Signal the user (e.g., a short, high-pitched beep via the `Buzzer` component).
+    *   Transition to RECORDING state.
+3.  **RECORDING (Command):**
+    *   Use the `SpeechRecognition` library's `listen()` method to capture audio until silence is detected (or a timeout occurs).
+4.  **PROCESSING:**
+    *   Send the captured audio to `recognize_google()`.
+    *   Signal the user that processing is happening (optional, perhaps a distinct double-beep).
+5.  **EXECUTION & FEEDBACK:**
+    *   **Success:** If text is returned, parse it against a dictionary of known commands (see below). If a match is found, execute the corresponding `RobotCar` method. Play a "success" beep.
+    *   **Unknown Command:** If text is returned but doesn't match a known command, play an "error" beep.
+    *   **API Error/No Audio:** If the Google API fails or no speech was detected, play a "timeout" beep.
+6.  **RETURN TO LISTENING:** Resume the Porcupine engine.
+
+## Command Mapping
+
+The parser will look for keywords within the recognized text to allow for natural variations (e.g., "move forward please" will trigger the same as "forward").
+
+| Recognized Keyword(s) | Action | Target `RobotCar` Method |
+| :--- | :--- | :--- |
+| "forward" | Move forward for a set duration | `forward(duration=2)` |
+| "back", "backward" | Move backward for a set duration | `backward(duration=2)` |
+| "left" | Turn left | `turn_left(duration=1)` |
+| "right" | Turn right | `turn_right(duration=1)` |
+| "stop", "halt" | Stop all movement | `stop()` |
+| "status" | Print current status | `display_status()` |
+| "distance", "how far" | Print/announce ultrasonic distance | `get_distance()` + print |
+| "temperature" | Print/announce DHT11 temperature | `get_temperature_humidity()` + print |
+| "patrol" | Start patrol mode | `patrol_mode(duration=30)` |
+| "avoid", "obstacle" | Start obstacle avoidance | `obstacle_avoidance(duration=30)` |
+
+## Dependencies to Add (`requirements.txt`)
+*   `pvporcupine`
+*   `SpeechRecognition`
+*   `PyAudio` (Requires system package `portaudio19-dev`)
+
+## Error Handling & Edge Cases
+*   **Microphone Disconnected:** The initialization must catch PyAudio errors gracefully and log a clear message ("No microphone found") rather than crashing the main application. The voice feature will simply be disabled.
+*   **Internet Disconnected:** The `recognize_google()` call must be wrapped in a try/except block. If `RequestError` is caught, the system should notify the user via beep/log and return to wake word listening.
+*   **Thread Safety:** Since the voice thread will be calling methods like `robot.forward()`, we must ensure these methods don't conflict with ongoing autonomous modes (like obstacle avoidance). A simple lock or state check (e.g., `if self.current_mode == "idle":`) may be necessary within the `RobotCar` class to prevent voice commands from interrupting critical maneuvers, or alternatively, voice commands could forcefully override the current mode. *Decision: Voice commands will override and stop any currently running autonomous mode for safety.*
