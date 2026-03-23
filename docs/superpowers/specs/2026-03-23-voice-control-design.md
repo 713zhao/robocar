@@ -46,7 +46,7 @@ The background thread inside `VoiceController` will execute the following state 
 
 1.  **LISTENING (Wake Word):** Continuously read small chunks of audio from the microphone and feed them to the Porcupine engine.
 2.  **TRIGGERED:** When Porcupine detects the wake word:
-    *   Pause Porcupine processing.
+    *   Stop the Porcupine PyAudio stream to release the ALSA microphone device.
     *   Signal the user (e.g., a short, high-pitched beep via the `Buzzer` component).
     *   Transition to RECORDING state.
 3.  **RECORDING (Command):**
@@ -58,7 +58,9 @@ The background thread inside `VoiceController` will execute the following state 
     *   **Success:** If text is returned, parse it against a dictionary of known commands (see below). If a match is found, execute the corresponding `RobotCar` method. Play a "success" beep.
     *   **Unknown Command:** If text is returned but doesn't match a known command, play an "error" beep.
     *   **API Error/No Audio:** If the Google API fails or no speech was detected, play a "timeout" beep.
-6.  **RETURN TO LISTENING:** Resume the Porcupine engine.
+6.  **RETURN TO LISTENING:** 
+    *   Re-initialize and start the Porcupine PyAudio stream.
+    *   Resume listening for the wake word.
 
 ## Command Mapping
 
@@ -85,5 +87,6 @@ The parser will look for keywords within the recognized text to allow for natura
 ## Error Handling & Edge Cases
 *   **Microphone Disconnected:** The initialization must catch PyAudio errors gracefully and log a clear message ("No microphone found") rather than crashing the main application. The voice feature will simply be disabled.
 *   **Internet Disconnected:** The `recognize_google()` call must be wrapped in a try/except block. If `RequestError` is caught, the system should notify the user via beep/log and return to wake word listening.
-*   **Thread Safety:** Since the voice thread will be calling methods like `robot.forward()`, we must ensure these methods don't conflict with ongoing autonomous modes (like obstacle avoidance). 
-    *   *Decision:* The `RobotCar` class will use an atomic `self._stop_event = threading.Event()` flag. When a voice command is triggered, the `VoiceController` will set this event. All continuous autonomous loops (`while True` in patrol or obstacle avoidance) must check this flag (`if self._stop_event.is_set(): break`) on every iteration to exit gracefully before the voice command executes.
+*   **Thread Safety & Blocking:** Since the voice thread will be calling methods like `robot.forward()`, we must ensure these methods don't conflict with ongoing autonomous modes (like obstacle avoidance) and don't block the voice thread from hearing subsequent commands (like "stop"). 
+    *   *Decision 1 (Stopping loops):* The `RobotCar` class will use an atomic `self._stop_event = threading.Event()` flag. When a voice command is triggered, the `VoiceController` will set this event. All continuous autonomous loops (`while True` in patrol or obstacle avoidance) must check this flag (`if self._stop_event.is_set(): break`) on every iteration to exit gracefully before the voice command executes. The `RobotCar` methods will clear (`self._stop_event.clear()`) the flag at the very start of any autonomous loop.
+    *   *Decision 2 (Non-blocking):* Long-running commands like `robot.forward(duration=2)` contain `time.sleep()`. To prevent blocking the voice listener, the `VoiceController` will wrap execution of blocking `RobotCar` methods in a short-lived daemon thread (e.g., `threading.Thread(target=self.robot.forward, args=(2,), daemon=True).start()`). If a "stop" command is received while this thread is sleeping, setting `self.robot.stop()` will instantly halt the motors, regardless of the sleeping thread.
