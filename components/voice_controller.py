@@ -4,6 +4,7 @@ import pyaudio
 import pvporcupine
 import speech_recognition as sr
 from typing import Any
+import threading
 from components.llm_chat import LLMChat
 
 class VoiceController:
@@ -14,6 +15,8 @@ class VoiceController:
         self.pa = None
         self.recognizer = None
         self.llm = None
+        self._running = False
+        self._thread = None
         
         # Load Porcupine API key
         access_key = os.environ.get("PORCUPINE_ACCESS_KEY")
@@ -41,6 +44,80 @@ class VoiceController:
             if self.porcupine is not None:
                 self.porcupine.delete()
                 self.porcupine = None
+
+    def start(self):
+        if not self.enabled:
+            return
+        self._running = True
+        self._thread = threading.Thread(target=self._listen_loop, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._running = False
+        if self._thread is not None:
+            self._thread.join()
+        if self.porcupine is not None:
+            self.porcupine.delete()
+            self.porcupine = None
+        if self.pa is not None:
+            self.pa.terminate()
+            self.pa = None
+
+    def _listen_loop(self):
+        while self._running:
+            try:
+                # Open stream for Porcupine
+                stream = self.pa.open(
+                    rate=self.porcupine.sample_rate,
+                    channels=1,
+                    format=pyaudio.paInt16,
+                    input=True,
+                    frames_per_buffer=self.porcupine.frame_length
+                )
+                
+                trigger = False
+                try:
+                    while self._running:
+                        pcm = stream.read(self.porcupine.frame_length, exception_on_overflow=False)
+                        import struct
+                        pcm_unpacked = struct.unpack_from("h" * self.porcupine.frame_length, pcm)
+                        keyword_index = self.porcupine.process(pcm_unpacked)
+                        
+                        if keyword_index >= 0:
+                            trigger = True
+                            
+                            if hasattr(self.robot, '_stop_event') and self.robot._stop_event is not None:
+                                self.robot._stop_event.set()
+                            self.robot.stop()
+                            if hasattr(self.robot, 'buzzer') and self.robot.buzzer is not None:
+                                self.robot.buzzer.beep(0.1)
+                                
+                            break
+                finally:
+                    try:
+                        if not stream.is_stopped():
+                            stream.stop_stream()
+                        stream.close()
+                    except Exception:
+                        pass
+                        
+                if not self._running:
+                    break
+                    
+                if trigger:
+                    try:
+                        with sr.Microphone() as source:
+                            audio = self.recognizer.listen(source, timeout=3)
+                            
+                        text = self.recognizer.recognize_google(audio)
+                        self._parse_and_execute(text)
+                    except (sr.WaitTimeoutError, sr.RequestError, sr.UnknownValueError, Exception) as e:
+                        if hasattr(self.robot, 'buzzer') and self.robot.buzzer is not None:
+                            self.robot.buzzer.beep(0.5)
+            except Exception as e:
+                logging.error(f"Voice control loop error: {e}")
+                import time
+                time.sleep(1)
 
     def _parse_and_execute(self, text: str) -> None:
         if not text:

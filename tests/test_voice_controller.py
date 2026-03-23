@@ -142,6 +142,159 @@ def test_parse_and_execute_other_commands(mock_llm_chat, mock_dependencies):
             mock_method.assert_called_with(**kwargs)
         else:
             mock_method.assert_called()
-    
     mock_llm_chat.assert_not_called()
+
+@patch("components.voice_controller.threading.Thread")
+def test_voice_controller_start_stop(mock_thread, mock_dependencies):
+    """Test start() spins up a thread and stop() cleanly shuts down resources."""
+    mock_robot = MagicMock()
+    controller = VoiceController(robot=mock_robot)
+    
+    # Test start
+    controller.start()
+    assert controller._running is True
+    mock_thread.assert_called_once_with(target=controller._listen_loop, daemon=True)
+    mock_thread.return_value.start.assert_called_once()
+    assert controller._thread == mock_thread.return_value
+    
+    # Test stop
+    controller.stop()
+    assert controller._running is False
+    mock_thread.return_value.join.assert_called_once()
+    
+    # Verify cleanup
+    mock_porcupine = mock_dependencies["porcupine_create"].return_value
+    mock_porcupine.delete.assert_called()
+    assert controller.porcupine is None
+    
+    mock_pyaudio_instance = mock_dependencies["pyaudio"].return_value
+    mock_pyaudio_instance.terminate.assert_called()
+    assert controller.pa is None
+
+
+@patch("components.voice_controller.sr.Microphone")
+def test_listen_loop_trigger(mock_microphone, mock_dependencies):
+    """Test the _listen_loop successfully triggering and executing a command."""
+    mock_robot = MagicMock()
+    controller = VoiceController(robot=mock_robot)
+    controller._running = True
+
+    # Setup PyAudio stream mock
+    mock_stream = MagicMock()
+    # Provide a dummy 512-frame chunk of 16-bit zeros
+    mock_stream.read.return_value = b'\x00\x00' * 512
+    controller.pa = mock_dependencies["pyaudio"].return_value
+    controller.pa.open.return_value = mock_stream
+
+    # Setup Porcupine mock
+    mock_porcupine = mock_dependencies["porcupine_create"].return_value
+    mock_porcupine.frame_length = 512
+    # Trigger on the first process call
+    mock_porcupine.process.return_value = 0
+
+    # Setup Recognizer mock
+    controller.recognizer = mock_dependencies["recognizer"].return_value
+    mock_audio = MagicMock()
+    controller.recognizer.listen.return_value = mock_audio
+    controller.recognizer.recognize_google.return_value = "move forward"
+
+    # We need to stop the loop after it processes the command.
+    # We can do this by hooking into the robot's forward method, which will be called
+    def side_effect_stop_loop(*args, **kwargs):
+        controller._running = False
+
+    mock_robot.forward.side_effect = side_effect_stop_loop
+
+    # Run the loop directly
+    controller._listen_loop()
+
+    # Asserts
+    # Stream should be opened, read, and closed
+    controller.pa.open.assert_called_once()
+    mock_stream.read.assert_called_once()
+    mock_stream.close.assert_called()
+
+    # Robot stop and buzzer should be called on trigger
+    mock_robot.stop.assert_called()
+    if hasattr(mock_robot, 'buzzer'):
+        mock_robot.buzzer.beep.assert_called_with(0.1)
+
+    # Microphone and Recognizer should be used
+    mock_microphone.assert_called_once()
+    mock_source = mock_microphone.return_value.__enter__.return_value
+    controller.recognizer.listen.assert_called_once_with(mock_source, timeout=3)
+    controller.recognizer.recognize_google.assert_called_once_with(mock_audio)
+
+    # Robot forward should be executed
+    mock_robot.forward.assert_called_once_with(duration=2)
+
+@patch("components.voice_controller.sr.Microphone")
+def test_listen_loop_speech_error(mock_microphone, mock_dependencies):
+    """Test the _listen_loop handling a speech recognition error."""
+    mock_robot = MagicMock()
+    # Add a buzzer to mock_robot
+    mock_robot.buzzer = MagicMock()
+    
+    controller = VoiceController(robot=mock_robot)
+    controller._running = True
+
+    # Setup PyAudio stream mock
+    mock_stream = MagicMock()
+    mock_stream.read.return_value = b'\x00\x00' * 512
+    controller.pa = mock_dependencies["pyaudio"].return_value
+    controller.pa.open.return_value = mock_stream
+
+    # Setup Porcupine mock
+    mock_porcupine = mock_dependencies["porcupine_create"].return_value
+    mock_porcupine.frame_length = 512
+    mock_porcupine.process.return_value = 0
+
+    # Setup Recognizer mock
+    import speech_recognition as sr
+    controller.recognizer = mock_dependencies["recognizer"].return_value
+    # Make listen raise WaitTimeoutError to test our new try/except scope
+    controller.recognizer.listen.side_effect = sr.WaitTimeoutError("Timeout")
+
+    # Stop the loop after buzzer beep is called
+    def side_effect_beep(*args, **kwargs):
+        if args[0] == 0.5: # The error beep
+            controller._running = False
+
+    mock_robot.buzzer.beep.side_effect = side_effect_beep
+
+    # Run the loop directly
+    controller._listen_loop()
+
+    # Asserts
+    # Should trigger failure beep 0.5
+    mock_robot.buzzer.beep.assert_any_call(0.5)
+
+@patch("components.voice_controller.sr.Microphone")
+def test_listen_loop_stream_exception(mock_microphone, mock_dependencies):
+    """Test that stream is closed if an exception occurs during stream.read."""
+    mock_robot = MagicMock()
+    controller = VoiceController(robot=mock_robot)
+    controller._running = True
+
+    # Setup PyAudio stream mock
+    mock_stream = MagicMock()
+    # Make stream.read raise an exception
+    mock_stream.read.side_effect = IOError("Input overflow")
+    controller.pa = mock_dependencies["pyaudio"].return_value
+    controller.pa.open.return_value = mock_stream
+    
+    # We need to stop the outer loop after the error is logged and caught
+    def side_effect_log(*args, **kwargs):
+        controller._running = False
+        
+    with patch("components.voice_controller.logging.error") as mock_log:
+        mock_log.side_effect = side_effect_log
+        with patch("time.sleep"):  # Just stub sleep so test doesn't actually wait 1s
+            controller._listen_loop()
+
+    # Asserts
+    controller.pa.open.assert_called_once()
+    mock_stream.read.assert_called_once()
+    # Stream MUST be closed despite the exception
+    mock_stream.close.assert_called_once()
 
