@@ -98,7 +98,7 @@ git commit -m "feat: implement LLM Chat and TTS service"
 Create `tests/test_voice_controller.py` to test that `VoiceController` loads the Porcupine engine properly (mocking PyAudio and env vars).
 
 - [ ] **Step 2: Implement VoiceController class structure**
-Create `components/voice_controller.py`. Implement the `__init__` method, loading `PORCUPINE_ACCESS_KEY`. Setup the PyAudio instance and the `SpeechRecognition` recognizer. Include a `self.robot` reference.
+Create `components/voice_controller.py`. Implement the `__init__` method, loading `PORCUPINE_ACCESS_KEY`. Setup the PyAudio instance and the `SpeechRecognition` recognizer. Include a `self.robot` reference. Wrap PyAudio initialization in a `try/except` block to gracefully disable voice control and log "No microphone found" if it fails.
 
 - [ ] **Step 3: Run test to verify it passes**
 Run: `pytest tests/test_voice_controller.py`
@@ -148,8 +148,8 @@ Add tests ensuring `start()` spins up a thread and `stop()` cleanly shuts down t
 - [ ] **Step 2: Implement the listening state machine**
 Add the `_listen_loop()` method to `VoiceController`.
 1. Read PyAudio chunks and feed to `porcupine.process()`.
-2. On trigger: Call `self.robot.stop()`, beep, close PyAudio stream.
-3. Use `recognizer.listen()` and `recognizer.recognize_google()`.
+2. On trigger: Call `self.robot._stop_event.set()`, call `self.robot.stop()`, beep (`self.robot.buzzer.beep(0.1)`), close PyAudio stream.
+3. Use `recognizer.listen()` and `recognizer.recognize_google()` inside a try/except block. On `RequestError` or `UnknownValueError`, play a timeout beep (`self.robot.buzzer.beep(0.5)`) and skip to step 5.
 4. Call `_parse_and_execute()`.
 5. Re-open PyAudio stream and continue.
 
