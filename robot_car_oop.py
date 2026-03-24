@@ -9,6 +9,7 @@ Main robot car class that integrates all components using OOP principles.
 
 import RPi.GPIO as GPIO
 import time
+import threading
 from typing import Optional
 import signal
 import sys
@@ -69,6 +70,9 @@ class RobotCar:
         self.lcd = LCDDisplay(address=0x27) if enable_lcd else None
         self.dht = DHT11Sensor(pin=4) if enable_dht else None
         
+        # Thread safety control flag
+        self._stop_event = threading.Event()
+        
         # Setup graceful shutdown
         signal.signal(signal.SIGINT, self._signal_handler)
         signal.signal(signal.SIGTERM, self._signal_handler)
@@ -100,7 +104,11 @@ class RobotCar:
         if self.lcd:
             self.lcd.display_message("Moving", "Forward >>")
         
-        self.motors.forward(duration)
+        self.motors.forward(None)
+        if duration is not None:
+            if self._stop_event.wait(duration):
+                return
+            self.stop()
     
     def backward(self, duration: Optional[float] = None, speed: int = None):
         """Move backward with optional speed and duration"""
@@ -111,7 +119,11 @@ class RobotCar:
         if self.lcd:
             self.lcd.display_message("Moving", "<< Backward")
         
-        self.motors.backward(duration)
+        self.motors.backward(None)
+        if duration is not None:
+            if self._stop_event.wait(duration):
+                return
+            self.stop()
     
     def turn_left(self, duration: Optional[float] = None, speed: int = None):
         """Turn left with optional speed and duration"""
@@ -122,7 +134,11 @@ class RobotCar:
         if self.lcd:
             self.lcd.display_message("Turning", "<< Left")
         
-        self.motors.turn_left(duration)
+        self.motors.turn_left(None)
+        if duration is not None:
+            if self._stop_event.wait(duration):
+                return
+            self.stop()
     
     def turn_right(self, duration: Optional[float] = None, speed: int = None):
         """Turn right with optional speed and duration"""
@@ -133,7 +149,11 @@ class RobotCar:
         if self.lcd:
             self.lcd.display_message("Turning", "Right >>")
         
-        self.motors.turn_right(duration)
+        self.motors.turn_right(None)
+        if duration is not None:
+            if self._stop_event.wait(duration):
+                return
+            self.stop()
     
     def stop(self):
         """Stop all movement"""
@@ -149,7 +169,7 @@ class RobotCar:
         print(f"⚡ Speed set to {speed}%")
         if self.lcd:
             self.lcd.display_message("Speed Set", f"{speed}%")
-            time.sleep(0.5)
+            self._stop_event.wait(0.5)
     
     # ===== SENSOR METHODS =====
     
@@ -185,10 +205,14 @@ class RobotCar:
             self.lcd.display_message("Obstacle Avoid", f"Threshold:{threshold_cm}cm")
             time.sleep(1)
         
+        self._stop_event.clear()
         start_time = time.time()
         
         try:
             while True:
+                if self._stop_event.is_set():
+                    break
+                
                 # Check duration
                 if duration and (time.time() - start_time) >= duration:
                     break
@@ -197,7 +221,8 @@ class RobotCar:
                 distance = self.get_distance()
                 
                 if distance is None:
-                    time.sleep(0.1)
+                    if self._stop_event.wait(0.1):
+                        break
                     continue
                 
                 print(f"📏 Distance: {distance:.1f} cm", end="\r")
@@ -212,12 +237,14 @@ class RobotCar:
                     # Alert
                     self.buzzer.beep(0.05)
                     self.stop()
-                    time.sleep(0.2)
+                    if self._stop_event.wait(0.2):
+                        break
                     
                     # Back up
                     print("  ⬇️  Backing up...")
                     self.backward(0.5)
-                    time.sleep(0.2)
+                    if self._stop_event.wait(0.2):
+                        break
                     
                     # Randomly choose turn direction
                     import random
@@ -228,12 +255,14 @@ class RobotCar:
                         print("  ➡️  Turning right...")
                         self.turn_right(0.5)
                     
-                    time.sleep(0.2)
+                    if self._stop_event.wait(0.2):
+                        break
                 else:
                     # Path clear - move forward
                     self.motors.forward()
                 
-                time.sleep(0.1)
+                if self._stop_event.wait(0.1):
+                    break
                 
         except KeyboardInterrupt:
             print("\n\n🛑 Obstacle avoidance stopped")
@@ -254,19 +283,25 @@ class RobotCar:
             self.lcd.display_message("Patrol Mode", "Active")
         
         self.set_speed(50)
+        self._stop_event.clear()
         start_time = time.time()
         
         try:
             while (time.time() - start_time) < duration:
+                if self._stop_event.is_set():
+                    break
+                
                 # Forward
                 print("⬆️  Patrolling forward...")
                 self.forward(2)
-                time.sleep(0.5)
+                if self._stop_event.wait(0.5):
+                    break
                 
                 # Turn
                 print("➡️  Turning...")
                 self.turn_right(0.5)
-                time.sleep(0.5)
+                if self._stop_event.wait(0.5):
+                    break
                 
         except KeyboardInterrupt:
             print("\n🛑 Patrol stopped")
@@ -290,7 +325,7 @@ class RobotCar:
             
             if self.lcd:
                 self.lcd.display_message("Photo Captured", filename[:16])
-                time.sleep(1)
+                self._stop_event.wait(1)
         
         return frame
     
@@ -316,6 +351,9 @@ class RobotCar:
         
         try:
             while (time.time() - start_time) < duration:
+                if self._stop_event.is_set():
+                    break
+                    
                 frame = self.camera.capture_frame()
                 if frame is None:
                     continue
@@ -336,7 +374,7 @@ class RobotCar:
                 else:
                     print("No faces detected", end="\r")
                 
-                time.sleep(0.5)
+                self._stop_event.wait(0.5)
                 
         except KeyboardInterrupt:
             print("\n🛑 Face detection stopped")
@@ -384,6 +422,9 @@ class RobotCar:
         
         try:
             while (time.time() - start_time) < duration:
+                if self._stop_event.is_set():
+                    break
+                    
                 distance = self.get_distance()
                 
                 status_line = f"📏 {distance:.1f}cm" if distance else "📏 --"
@@ -398,7 +439,7 @@ class RobotCar:
                                                     f"Dist: {distance:.1f}cm" if distance else "")
                 
                 print(status_line, end="\r")
-                time.sleep(1)
+                self._stop_event.wait(1)
                 
         except KeyboardInterrupt:
             print("\n🛑 Monitoring stopped")
