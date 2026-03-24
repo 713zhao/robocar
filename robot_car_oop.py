@@ -21,6 +21,7 @@ from components.buzzer import Buzzer
 from components.camera import Camera
 from components.lcd_display import LCDDisplay
 from components.dht11_sensor import DHT11Sensor
+from components.voice_controller import VoiceController
 
 
 class RobotCar:
@@ -30,7 +31,7 @@ class RobotCar:
     """
     
     def __init__(self, enable_camera: bool = False, enable_lcd: bool = False, 
-                 enable_dht: bool = False):
+                 enable_dht: bool = False, enable_voice: bool = False):
         """
         Initialize robot car with selected components
         
@@ -38,6 +39,7 @@ class RobotCar:
             enable_camera: Enable Pi Camera module
             enable_lcd: Enable LCD display
             enable_dht: Enable DHT11 sensor
+            enable_voice: Enable Voice Control
         """
         print("=" * 60)
         print("  🤖 RASPBERRY PI 4 ROBOT CAR - OOP Architecture")
@@ -69,6 +71,15 @@ class RobotCar:
         self.camera = Camera() if enable_camera else None
         self.lcd = LCDDisplay(address=0x27) if enable_lcd else None
         self.dht = DHT11Sensor(pin=4) if enable_dht else None
+        
+        # Initialize voice controller
+        self.voice_controller = None
+        if enable_voice:
+            try:
+                self.voice_controller = VoiceController(robot=self)
+                self.voice_controller.start()
+            except Exception as e:
+                print(f"⚠️ Failed to initialize voice controller: {e}")
         
         # Thread safety control flag
         self._stop_event = threading.Event()
@@ -466,6 +477,12 @@ class RobotCar:
         if self.dht:
             self.dht.cleanup()
         
+        if self.voice_controller:
+            try:
+                self.voice_controller.stop()
+            except Exception as e:
+                print(f"⚠️ Error stopping voice controller: {e}")
+        
         GPIO.cleanup()
         
         print("✅ Cleanup complete!")
@@ -593,11 +610,13 @@ def main():
         enable_camera = input("Enable camera? (y/n, default n): ").lower() == 'y'
         enable_lcd = input("Enable LCD display? (y/n, default n): ").lower() == 'y'
         enable_dht = input("Enable DHT11 sensor? (y/n, default n): ").lower() == 'y'
+        enable_voice = input("Enable voice control? (y/n, default n): ").lower() == 'y'
         
         robot = RobotCar(
             enable_camera=enable_camera,
             enable_lcd=enable_lcd,
-            enable_dht=enable_dht
+            enable_dht=enable_dht,
+            enable_voice=enable_voice
         )
         
         time.sleep(1)
