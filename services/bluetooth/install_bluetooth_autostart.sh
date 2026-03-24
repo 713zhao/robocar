@@ -11,7 +11,7 @@ if [ "$EUID" -eq 0 ]; then
 fi
 
 SERVICE_FILE="bluetooth-speaker.service"
-SERVICE_PATH="/etc/systemd/system/$SERVICE_FILE"
+SERVICE_PATH="/etc/systemd/system/bluetooth-speaker.service"
 
 # Copy service file to systemd directory
 echo "📋 Installing service file..."
