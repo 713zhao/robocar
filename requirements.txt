@@ -19,7 +19,16 @@ smbus2>=0.4.2
 
 # Optional: Enhanced features
 # For better performance and additional features
-libcamera>=0.0.1
+# libcamera>=0.0.1
 
 # Development and testing
 pytest>=7.0.0
+
+# Voice Control Features
+pvporcupine
+SpeechRecognition
+PyAudio
+openai
+gTTS
+pygame
+python-dotenv
