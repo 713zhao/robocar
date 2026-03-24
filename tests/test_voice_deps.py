@@ -1,0 +1,9 @@
+def test_voice_imports():
+    import pvporcupine
+    import speech_recognition
+    import pyaudio
+    import openai
+    import gtts
+    import pygame
+    import dotenv
+    assert True
